@@ -3,7 +3,7 @@ import { apiUrl } from '../lib/api'
 import './Coordinator.css'
 
 export default function Coordinator() {
-  const [key, setKey] = useState('')
+  const [key, setKey] = useState(() => window.sessionStorage.getItem('lifeline-staff-session') || '')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState('')
@@ -14,11 +14,17 @@ export default function Coordinator() {
   const [localities, setLocalities] = useState([])
   const [detail, setDetail] = useState(null)
   const [outbox, setOutbox] = useState([])
+  const [donors, setDonors] = useState([])
+  const [voiceSession, setVoiceSession] = useState(null)
+  const [callNotice, setCallNotice] = useState('')
+  const [matchId, setMatchId] = useState(() => window.sessionStorage.getItem('lifeline-pending-match-id') || '')
+  const [matchReview, setMatchReview] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const [request, setRequest] = useState({ resource: 'blood', blood_group: 'O+', quantity: 1, locality: 'jayanagar', urgency: 'urgent' })
   const [facility, setFacility] = useState({ name: '', phone: '', resource: 'blood', blood_group: 'O+', quantity: 0, lat: '', lng: '', opt_in: false })
+  const [donor, setDonor] = useState({ name: '', phone: '', blood_group: 'O+', lat: '', lng: '', consent_to_contact: false })
   const selectedId = detail?.case?.id
 
   async function call(path, body, access = key) {
@@ -35,8 +41,25 @@ export default function Coordinator() {
     const [list, places, deliveries] = await Promise.all([
       call('/cases', null, access), call('/localities', null, access), call('/outbox', null, access),
     ])
-    setCases(list); setLocalities(places); setOutbox(deliveries)
+    const registeredDonors = await call('/donors', null, access)
+    setCases(list); setLocalities(places); setOutbox(deliveries); setDonors(registeredDonors)
   }
+  useEffect(() => {
+    if (!key || operator) return
+    let active = true
+    fetch(apiUrl('/api/auth/me'), { headers: { Authorization: 'Bearer ' + key } })
+      .then(async (r) => {
+        const data = await r.json()
+        if (!r.ok) throw new Error('Session expired')
+        if (!active) return
+        setOperator(data.email); setRole(data.role)
+        await refresh(key)
+      })
+      .catch(() => {
+        if (active) { window.sessionStorage.removeItem('lifeline-staff-session'); setKey('') }
+      })
+    return () => { active = false }
+  }, [key, operator])
   useEffect(() => {
     if (!key) return
     let active = true
@@ -54,6 +77,35 @@ export default function Coordinator() {
     }, 20000)
     return () => { active = false; clearInterval(timer) }
   }, [key, selectedId])
+  useEffect(() => {
+    if (!key || !voiceSession?.id || ['completed', 'ended', 'failed', 'busy', 'no-answer', 'canceled', 'ai_error'].includes(voiceSession.status)) return
+    let active = true
+    const timer = setInterval(async () => {
+      try {
+        const r = await fetch(apiUrl('/api/ops/voice-sessions/' + encodeURIComponent(voiceSession.id)), {
+          headers: { Authorization: 'Bearer ' + key },
+        })
+        const data = await r.json()
+        if (!r.ok) throw new Error(data.detail || 'Call status is unavailable')
+        if (active) setVoiceSession(data)
+      } catch (cause) {
+        if (active) { setCallNotice(cause.message || 'Call status is unavailable'); clearInterval(timer) }
+      }
+    }, 2000)
+    return () => { active = false; clearInterval(timer) }
+  }, [key, voiceSession?.id, voiceSession?.status])
+  useEffect(() => {
+    if (!key || !matchId) return
+    let active = true
+    fetch(apiUrl('/api/ops/matches/' + encodeURIComponent(matchId)), {
+      headers: { Authorization: 'Bearer ' + key },
+    }).then(async (r) => {
+      const data = await r.json()
+      if (!r.ok) throw new Error(data.detail || 'Search context expired')
+      if (active) setMatchReview(data)
+    }).catch((cause) => active && setCallNotice(cause.message || 'Could not load the selected search.'))
+    return () => { active = false }
+  }, [key, matchId])
   async function run(action) {
     setBusy(true); setError('')
     try { await action() } catch (e) { setError(e.message || 'Request failed') } finally { setBusy(false) }
@@ -66,7 +118,9 @@ export default function Coordinator() {
       const data = await r.json()
       if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Sign-in failed')
       await refresh(data.token)
+      window.sessionStorage.setItem('lifeline-staff-session', data.token)
       setKey(data.token); setOperator(data.email); setRole(data.role); setPassword('')
+      if (window.location.pathname === '/login') window.location.assign('/workspace')
     })
   }
   async function logout() {
@@ -74,9 +128,11 @@ export default function Coordinator() {
       try {
         await fetch(apiUrl('/api/auth/logout'), { method: 'POST', headers: { Authorization: 'Bearer ' + key } })
       } finally {
+        window.sessionStorage.removeItem('lifeline-staff-session')
         setKey(''); setDetail(null); setCases([]); setOutbox([]); setOperator(''); setRole('')
         setNewUser({ email: '', password: '', role: 'coordinator' })
         setManageUser({ email: '', password: '' })
+        window.location.assign('/login')
       }
     })
   }
@@ -103,6 +159,7 @@ export default function Coordinator() {
       if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Account update failed')
       setManageUser({ email: '', password: '' })
       if (manageUser.email.trim().toLowerCase() === operator.toLowerCase()) {
+        window.sessionStorage.removeItem('lifeline-staff-session')
         setKey(''); setDetail(null); setCases([]); setOutbox([]); setOperator(''); setRole('')
       }
     })
@@ -132,18 +189,47 @@ export default function Coordinator() {
     </>
   }
   function group(obj) { return obj.resource === 'blood' ? obj.blood_group : null }
+  function addDonor(e) {
+    e.preventDefault()
+    run(async () => {
+      await action('/donors', { ...donor, lat: Number(donor.lat), lng: Number(donor.lng) })
+      setDonor({ name: '', phone: '', blood_group: 'O+', lat: '', lng: '', consent_to_contact: false })
+    })
+  }
+  function useDeviceCoordinates(setter, current) {
+    if (!navigator.geolocation) { setError('This browser does not provide location. Enter latitude and longitude manually.'); return }
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      setter({ ...current, lat: coords.latitude.toFixed(6), lng: coords.longitude.toFixed(6) })
+      setError('')
+    }, () => setError('Location permission was declined or unavailable. Enter latitude and longitude manually.'),
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 })
+  }
+  async function startMatchedDonorCall(record) {
+    if (!window.confirm(`Place a real Twilio trial call to opted-in donor ${record.name} for this request?`)) return
+    setCallNotice('')
+    await run(async () => {
+      const r = await fetch(apiUrl('/api/ops/matches/' + encodeURIComponent(matchReview.id) + '/donors/' + encodeURIComponent(record.id) + '/call'), {
+        method: 'POST', headers: { Authorization: 'Bearer ' + key },
+      })
+      const data = await r.json()
+      if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'The call could not be started.')
+      setVoiceSession({ id: data.voice_session_id, status: data.status, transcript: [] })
+      setCallNotice('Call requested. The transcript and provider status will update here.')
+    })
+  }
   const c = detail?.case
+  const callActive = voiceSession && !['completed', 'ended', 'failed', 'busy', 'no-answer', 'canceled', 'ai_error'].includes(voiceSession.status)
   return <section id="coordinator" className="section light">
     <div className="container ops">
       <div className="sec-head"><span className="eyebrow">Protected workspace</span>
-        <h2 className="sec-title">Coordinator console</h2>
-        <p className="sec-sub">Review requests, register consenting facilities and track WhatsApp responses. This pilot does not dispatch resources automatically.</p>
+        <h2 className="sec-title">{key ? 'Coordination desk' : 'Staff sign in'}</h2>
+        <p className="sec-sub">Review requests, register consenting facilities and donors, and track WhatsApp responses. A coordinator verifies every response.</p>
       </div>
       {!key ? <form onSubmit={login} className="ops-form">
         <label>Staff email<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label>
         <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
         <button className="send-btn" disabled={busy}>Sign in</button>
-      </form> : <>
+      </form> : !operator ? <p role="status">Checking staff session…</p> : <>
         <div className="ops-form">
           <p>Signed in as {operator} · {role}</p>
           <button disabled={busy} onClick={() => run(() => refresh())}>Refresh</button>
@@ -185,11 +271,55 @@ export default function Coordinator() {
             <h3>Register or update facility</h3>
             {['name', 'phone', 'lat', 'lng'].map(x => <label key={x}>{x === 'phone' ? 'WhatsApp number with country code' : x}
               <input required value={facility[x]} onChange={e => setFacility({ ...facility, [x]: e.target.value })} /></label>)}
+            <button type="button" onClick={() => useDeviceCoordinates(setFacility, facility)}>Use this device location for facility coordinates</button>
             {resourceFields(facility, setFacility)}
             <label><input type="checkbox" checked={facility.opt_in} onChange={e => setFacility({ ...facility, opt_in: e.target.checked })} /> Facility has opted in</label>
             <button disabled={busy || operator.trim().length < 2}>Save facility</button>
           </form>
         </div>
+        <div className="ops-grid">
+          <form className="ops-card ops-form" onSubmit={addDonor}>
+            <h3>Register an opted-in donor</h3>
+            <p>Save donor contact details only with explicit consent. The public search never displays a donor's phone number.</p>
+            <label>Donor name<input required minLength={2} maxLength={120} value={donor.name} onChange={e => setDonor({ ...donor, name: e.target.value })} /></label>
+            <label>Phone number with country code<input required maxLength={20} placeholder="+91…" value={donor.phone} onChange={e => setDonor({ ...donor, phone: e.target.value })} /></label>
+            <label>Blood group<select value={donor.blood_group} onChange={e => setDonor({ ...donor, blood_group: e.target.value })}>
+              {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map(x => <option key={x}>{x}</option>)}
+            </select></label>
+            <div className="donor-coordinates">
+              <label>Latitude<input required type="number" step="any" value={donor.lat} onChange={e => setDonor({ ...donor, lat: e.target.value })} /></label>
+              <label>Longitude<input required type="number" step="any" value={donor.lng} onChange={e => setDonor({ ...donor, lng: e.target.value })} /></label>
+            </div>
+            <button type="button" onClick={() => useDeviceCoordinates(setDonor, donor)}>Use this device location for donor coordinates</button>
+            <label className="consent-check"><input type="checkbox" required checked={donor.consent_to_contact} onChange={e => setDonor({ ...donor, consent_to_contact: e.target.checked })} /> Donor agreed to coordinator contact for relevant requests.</label>
+            <button disabled={busy || !donor.lat || !donor.lng}>Register donor</button>
+          </form>
+          <div className="ops-card donor-registry">
+            <h3>Donor registry</h3>
+            <p>Only opted-in contacts appear in matching. A match does not confirm willingness or eligibility.</p>
+            {donors.length === 0 && <p>No donors registered.</p>}
+            {donors.map(d => <div className="registered-donor" key={d.id}>
+              <div><strong>{d.name}</strong><span>{d.blood_group} · {d.phone} · {d.opt_in ? 'Contact allowed' : 'Withdrawn'}</span></div>
+              {d.opt_in && <button disabled={busy} onClick={() => run(async () => { await fetch(apiUrl('/api/ops/donors/' + d.id + '/withdraw'), { method: 'POST', headers: { Authorization: 'Bearer ' + key } }).then(async r => { const data = await r.json(); if (!r.ok) throw new Error(data.detail || 'Could not withdraw contact') }); await refresh() })}>Withdraw</button>}
+            </div>)}
+            <p className="call-disclaimer">A donor call is available from a matching request after staff review. Calls require explicit consent and a supported Twilio trial setup.</p>
+          </div>
+        </div>
+        {matchReview && <div className="ops-card matched-search-review">
+          <div className="review-heading"><div><span className="eyebrow">Selected location match</span><h3>{matchReview.parsed.quantity} {matchReview.parsed.blood_group} blood units · {matchReview.location.locality || 'Bengaluru'}</h3><p>{matchReview.request}</p></div><button onClick={() => { window.sessionStorage.removeItem('lifeline-pending-match-id'); setMatchId(''); setMatchReview(null) }}>Clear selection</button></div>
+          <p>These donors opted in to contact and have a compatible registered blood group. Current availability, donation eligibility and response still need to be checked.</p>
+          {matchReview.donors.length === 0 && <p>No current opted-in donor lead for this request.</p>}
+          {matchReview.donors.map(d => <div className="registered-donor" key={d.id}>
+            <div><strong>{d.name} · {d.blood_group}</strong><span>{d.phone} · {d.distance_km} km away · availability not confirmed</span></div>
+            <button disabled={busy || callActive} onClick={() => startMatchedDonorCall(d)}>Ask AI to call</button>
+          </div>)}
+        </div>}
+        {callNotice && <p className="call-notice" role="status">{callNotice}</p>}
+        {voiceSession && <div className="ops-card voice-session-card" aria-live="polite">
+          <h3>AI phone session · {voiceSession.status}</h3>
+          {!voiceSession.transcript?.length && <p>The call transcript will appear after the donor answers.</p>}
+          {voiceSession.transcript?.map((line, index) => <p key={index}><strong>{line.speaker}</strong> · {line.text}</p>)}
+        </div>}
         <div className="ops-card">
           <h3>Requests</h3>
           {cases.length === 0 && <p>No requests yet.</p>}

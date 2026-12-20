@@ -9,7 +9,7 @@ from sqlalchemy import (create_engine, inspect, MetaData, Table, Column, String,
 from sqlalchemy.exc import IntegrityError
 
 metadata = MetaData()
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 schema_version = Table("ops_schema_version", metadata,
     Column("id", Integer, primary_key=True), Column("version", Integer, nullable=False))
 facilities = Table("ops_facilities", metadata,
@@ -49,6 +49,12 @@ users = Table("ops_users", metadata,
 sessions = Table("ops_sessions", metadata,
     Column("token_hash", String(64), primary_key=True), Column("email", String(254), nullable=False),
     Column("expires_at", Float, nullable=False))
+donors = Table("ops_donors", metadata,
+    Column("id", String(40), primary_key=True), Column("name", String(120), nullable=False),
+    Column("phone", String(20), nullable=False, unique=True),
+    Column("blood_group", String(4), nullable=False),
+    Column("lat", Float, nullable=False), Column("lng", Float, nullable=False),
+    Column("opt_in", Boolean, nullable=False), Column("updated_at", Float, nullable=False))
 
 engine = None
 
@@ -73,11 +79,21 @@ def init(url=None):
     engine = create_engine(url, pool_pre_ping=True,
         **({"connect_args": {"check_same_thread": False, "timeout": 15}} if url.startswith("sqlite:") else {}))
     existing = set(inspect(engine).get_table_names())
-    if any(name.startswith("ops_") for name in existing):
+    has_ops_schema = any(name.startswith("ops_") for name in existing)
+    if has_ops_schema:
         if "ops_schema_version" not in existing:
             raise RuntimeError("Unversioned operations database requires a reviewed migration")
         if not set(metadata.tables).issubset(existing):
-            raise RuntimeError("Incomplete operations schema requires a reviewed migration")
+            with engine.connect() as conn:
+                version = conn.execute(select(schema_version.c.version).where(schema_version.c.id == 1)).scalar()
+            missing = set(metadata.tables) - existing
+            if version != 1 or missing != {"ops_donors"}:
+                raise RuntimeError("Incomplete operations schema requires a reviewed migration")
+            donors.create(engine)
+            with engine.begin() as conn:
+                conn.execute(update(schema_version).where(schema_version.c.id == 1)
+                             .values(version=SCHEMA_VERSION))
+            existing.add("ops_donors")
         with engine.connect() as conn:
             version = conn.execute(select(schema_version.c.version).where(schema_version.c.id == 1)).scalar()
             if version != SCHEMA_VERSION:

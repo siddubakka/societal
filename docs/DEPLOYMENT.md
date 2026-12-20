@@ -1,45 +1,36 @@
 # Free demo deployment
 
-Use Render Free for the FastAPI service, Supabase Free for PostgreSQL, and Vercel Hobby for the frontend for a personal or non-commercial demonstration. A Render static site is an alternative for the frontend. Free hosting has cold starts and availability limits and is unsuitable for emergency operations.
+`render.yaml` defines a free Render Python API service and a free Render static frontend. Supabase PostgreSQL stores coordinator accounts, requests, partner inventory, donors and audit records. This combination keeps the React site and API in one Render account and avoids a second hosting setup.
 
-## Database
+## First Render Blueprint setup
 
-1. Create a Supabase Free project. In its connection settings copy the **session pooler** PostgreSQL connection string if the direct host is unreachable over IPv4. Replace the password placeholder and URL-encode special characters in the password.
-2. Use TLS with `sslmode=require` in the connection string. Store the full string only in the Render `DATABASE_URL` secret. The backend creates the initial tables on startup. Existing schema changes require a reviewed migration and backup before deployment.
-3. Supabase Free projects can pause after inactivity and do not have automatic backups. Export and test backups before relying on stored data.
+1. Push or connect the repository branch that contains `render.yaml` to Render, then create a Blueprint from that branch.
+2. Provide a Supabase PostgreSQL connection string for `DATABASE_URL`. Keep it in the Render secret field. The API rejects SQLite in production.
+3. Provide the first coordinator administrator email for `OPS_BOOTSTRAP_EMAIL`. Render generates the initial password.
+4. Provide the existing OpenRouter key for `OPENROUTER_API_KEY`. It stays in Render's secret settings and is only used by the backend.
+5. Deploy both services. The static frontend reads the public URL from the API service reference in the Blueprint. Open the static site's URL and use the API health page to confirm service readiness.
 
-## Render
+The Blueprint disables the legacy scripted public simulation. Phone calling and WhatsApp remain disabled until their separate providers are configured. No channel credentials are required for location search, partner matching or browser voice.
 
-1. Push the repository to your Git host without `.env` or database files. Create a Blueprint from `render.yaml`, or create a free Python web service with root directory `backend`, build command `pip install -r requirements.txt` and start command `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1`.
-2. Set `DATABASE_URL`. Keep `APP_ENV=production`. The service refuses to start with SQLite in production. Set `OPS_BOOTSTRAP_EMAIL` to the first administrator’s email. The Blueprint generates `OPS_BOOTSTRAP_PASSWORD`. These values create the first admin on an empty database. After signing in, remove the bootstrap password from the environment.
-3. Deploy and record the HTTPS origin. Set `PUBLIC_HTTPS_BASE` to that origin for the optional phone demo. Set `CORS_ORIGINS` to the exact frontend HTTPS origin, without a trailing slash. Redeploy after changing environment values.
-4. Keep `DEMO_CALL_ENABLED=false` and `WHATSAPP_FREE_TIER_CONFIRMED=false` until the corresponding free-provider setup is verified. Configure channels using their guides. `ENABLE_PUBLIC_DEMO=true` enables the public fictional simulation. Disable it for a private pilot.
-5. Check `/api/ready` and `/api/health`. The ready endpoint checks the database and configured WhatsApp worker.
+## Supabase
 
-Use one worker and one service instance. The demo sessions, phone demo and rate limits are process-local. Render Free spins down after inactivity, and waking can take about a minute. Webhooks and voice callbacks can fail during a cold start. Do not rely on this setup for emergency response.
+Use the PostgreSQL connection string from the existing project and keep it private. The application creates its tables and applies the additive donor-registry schema upgrade at startup. Back up an existing database before changing production data. The bootstrap password is only used when the database has no administrator account. Store the generated password securely, sign in once, and remove or rotate the bootstrap variable after setup.
 
-## Vercel
+## Data and limits
 
-1. Import the same repository and set the root directory to `frontend`. The included configuration builds Vite into `dist`.
-2. Set `VITE_API_BASE_URL` to the Render backend HTTPS origin. This is a public build-time value. Redeploy after changes.
-3. Set the Render `CORS_ORIGINS` to the resulting Vercel origin. Open the site, unlock the coordinator workspace and create a fictional request.
-4. Vercel Hobby is for personal or non-commercial use. For a free alternative, create a Render Static Site with root `frontend`, build command `npm ci && npm run build`, publish directory `dist` and the same Vite variable.
+- The locations search uses the public OpenStreetMap Overpass endpoint. Results are cached for five minutes by approximate search area. If Overpass is unavailable, the interface says so and can still show registered partner records.
+- Search records and voice sessions are kept in memory for up to one hour. Run a single API worker. Restarting or sleeping the service can clear those short-lived records.
+- Availability is read from coordinator-maintained, opted-in partner records. A mapped location has no stock status unless a separate registered partner record supplies one.
+- A free hosted API can sleep when idle, and public map and AI free tiers can limit requests. This is appropriate for a supervised demo only.
 
-## Smoke test
+## Optional WhatsApp
 
-- Run a judge scenario and inspect the simulated trace.
-- Unlock the coordinator workspace, register a fictional opted-in facility and create a request.
-- With a Meta test number, send a structured WhatsApp request, have the facility message the business first, then request availability and verify the reply and audit trail.
-- Only after verifying free trial eligibility and public callbacks, start the phone demo and answer the configured number. No live provider calls are included in automated tests.
+Use [WhatsApp setup](WHATSAPP.md) after the public API is live. Store Meta credentials as Render secrets. Verify that your Meta product and account are eligible for the selected no-cost demo traffic before enabling the worker.
 
-## Before real use
+## Optional phone calling
 
-Harden the individual staff authentication with institutional identity, MFA and formal access reviews. Add centralized rate limiting, monitored durable jobs, tested backups and migrations, retention/deletion policies, incident response, accessibility and security testing. Verify provider agreements and applicable health-data obligations. Obtain clinical and operational approval for every workflow, including resource verification and escalation. Free plans do not provide the reliability guarantees required for emergency care.
+Use [voice setup](PHONE_DEMO.md) after the API has a public HTTPS callback URL. The server allows only a Twilio Trial account, an enabled call switch, an opted-in donor, and a compatible caller ID. India requires an international caller ID for Twilio outbound calls. Calls also need trial balance and a verified recipient. When any condition fails, the coordinator receives a clear error and no simulated call is shown.
 
-## References
+## Before real operational use
 
-- [Render free service limits](https://render.com/docs/free)
-- [Supabase connection strings](https://supabase.com/docs/guides/database/connecting-to-postgres)
-- [Supabase free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)
-- [Supabase free backups](https://supabase.com/kb/faqs/platform/free-plan-backups)
-- [Vercel terms](https://vercel.com/legal/terms)
+This build has no hospital inventory feed, emergency dispatch connection, clinical eligibility service, verified donor screening or production uptime guarantee. Add institutionally approved data sources, security and privacy review, monitored durable job processing, tested backup and recovery, and clinical and operational governance before considering real-world emergency use.

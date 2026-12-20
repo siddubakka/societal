@@ -1,19 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiUrl } from '../lib/api'
 
-const REQUESTS = {
-  blood: 'A fictional hospital needs 2 units of O positive blood in Jayanagar.',
-  icu: 'A fictional hospital needs one ICU bed with a ventilator in Koramangala.',
-  oxygen: 'A fictional home-care team needs an oxygen cylinder in Hebbal.',
-}
-
-export default function BrowserVoice({ configured, accessKey, scenario }) {
+export default function BrowserVoice({ configured, scenario, request }) {
   const [lines, setLines] = useState([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [listening, setListening] = useState(false)
   const [ended, setEnded] = useState(false)
   const [sessionScenario, setSessionScenario] = useState(scenario)
+  const [sessionRequest, setSessionRequest] = useState(request)
   const [error, setError] = useState('')
   const recognition = useRef(null)
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
@@ -34,8 +29,9 @@ export default function BrowserVoice({ configured, accessKey, scenario }) {
   function begin() {
     recognition.current?.abort()
     setSessionScenario(scenario)
-    const text = 'Hello, this is LIFELINE, an AI demo assistant. ' + REQUESTS[scenario] +
-      ' Is it available, and what is the estimated time?'
+    setSessionRequest(request.trim())
+    const text = 'Hello, this is LIFELINE, an AI coordination demo. I am calling about this request: ' +
+      request.trim() + ' Are you currently available and willing to help?'
     setLines([{ speaker: 'LIFELINE AI', text }])
     setEnded(false)
     setError('')
@@ -76,8 +72,8 @@ export default function BrowserVoice({ configured, accessKey, scenario }) {
     try {
       const r = await fetch(apiUrl('/api/voice-demo/browser-turn'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Demo-Key': accessKey },
-        body: JSON.stringify({ scenario: sessionScenario, transcript: next }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scenario: sessionScenario, request: sessionRequest, transcript: next }),
       })
       const data = await r.json()
       if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'AI request failed')
@@ -86,7 +82,7 @@ export default function BrowserVoice({ configured, accessKey, scenario }) {
       speak(data.reply)
     } catch (err) {
       setError(err.message)
-      setLines(lines)
+      setLines(next)
       setInput(text)
     } finally {
       setBusy(false)
@@ -95,12 +91,12 @@ export default function BrowserVoice({ configured, accessKey, scenario }) {
 
   return (
     <div className="info-card" style={{ marginTop: 24, maxWidth: 640 }}>
-      <h3>Browser voice demo</h3>
-      <p>Talk to an OpenRouter free model through your browser without a phone account. Select the scenario and enter the demo access key above.</p>
-      <button className="send-btn" type="button" disabled={!configured || !accessKey || busy} onClick={begin}>
+      <h3>Live AI voice conversation</h3>
+      <p>Speak with the AI through your browser microphone and speakers. This uses the request you entered and does not place a telephone call.</p>
+      <button className="send-btn" type="button" disabled={!configured || busy || request.trim().length < 5} onClick={begin}>
         {lines.length ? 'Restart browser demo' : 'Start browser demo'}
       </button>
-      {!configured && <p>Configure an OpenRouter API key to enable this demo.</p>}
+      {!configured && <p>The AI service is not configured on this server.</p>}
       {lines.length > 0 && (
         <>
           <div aria-live="polite">

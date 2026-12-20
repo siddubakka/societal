@@ -68,8 +68,10 @@ def parse(case: Case) -> Case:
         case.resource = Resource.OXYGEN
     elif ICU_RE.search(low) and not re.search(r"blood", low):
         case.resource = Resource.ICU
-    else:
+    elif BLOOD_RE.search(low):
         case.resource = Resource.BLOOD
+    else:
+        case.resource = None
 
     # blood group (longest match first: AB before A/B)
     m = re.search(r"\b(ab)\s*[-+]?\s*(positive|negative)?\b", text, re.I)
@@ -93,7 +95,7 @@ def parse(case: Case) -> Case:
         case.units = max(1, min(int(um.group(1)), 12))
 
     # locality
-    case.locality = _detect_locality(text) or "Jayanagar"
+    case.locality = _detect_locality(text)
 
     # urgency raw + oxygen specifics
     case.urgency_raw = text

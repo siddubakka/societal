@@ -22,6 +22,7 @@ from .channels.voice_demo import router as voice_demo_router
 from .channels.voice_demo import configured as voice_configured
 from .operations import store as ops_store
 from .operations.api import router as ops_router
+from .operations.matching import router as matching_router
 from .operations import auth as staff_auth
 from .operations import whatsapp as wa
 
@@ -54,6 +55,7 @@ app.add_middleware(
 )
 app.include_router(voice_demo_router)
 app.include_router(ops_router)
+app.include_router(matching_router)
 app.include_router(staff_auth.router)
 app.include_router(wa.router)
 
@@ -71,7 +73,7 @@ RUNNERS: dict[str, asyncio.Task] = {}
 DEMO_STARTS: list[float] = []
 
 def check_demo():
-    default = "false" if os.getenv("APP_ENV") == "production" else "true"
+    default = "false"
     if os.getenv("ENABLE_PUBLIC_DEMO", default).lower() != "true":
         raise HTTPException(403, "Public simulation is disabled")
     now = time.monotonic()
@@ -103,8 +105,8 @@ async def health():
         "llm": bool(os.environ.get("OPENROUTER_API_KEY")),
         "twilio": voice_configured(),
         "whatsapp": wa.configured(),
-        "mode": "simulated",
-        "version": "1.1",
+        "mode": "location-matching",
+        "version": "1.2",
     }
 
 @app.get("/api/ready")

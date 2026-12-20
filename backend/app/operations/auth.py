@@ -101,6 +101,10 @@ def principal(authorization: str | None = Header(default=None)):
             raise HTTPException(401, "Staff session expired")
         return {"email": user["email"], "role": user["role"]}
 
+@router.get("/me")
+def current_user(actor=Depends(principal)):
+    return actor
+
 def admin(actor=Depends(principal)):
     if actor["role"] != "admin":
         raise HTTPException(403, "Administrator access required")

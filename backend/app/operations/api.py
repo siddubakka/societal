@@ -1,5 +1,6 @@
 """Protected coordinator API. Shared-key access is intended for a limited pilot."""
 import time
+from sqlalchemy import insert, update
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -36,6 +37,14 @@ class FacilityInput(BaseModel):
     lng: float = Field(ge=-180, le=180)
     opt_in: bool
 
+class DonorInput(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(max_length=20)
+    blood_group: Literal["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"]
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    consent_to_contact: bool
+
 class OutreachInput(BaseModel):
     facility_id: str = Field(max_length=40)
 
@@ -69,6 +78,88 @@ def create_case(body: CaseInput, actor=Depends(authorized)):
 def register(body: FacilityInput, actor=Depends(authorized)):
     fid = transact(lambda conn: wf.register_facility(conn, body, actor["email"]))
     return {"id": fid}
+
+@router.get("/donors", dependencies=[Depends(authorized)])
+def list_donors():
+    with db.engine.begin() as conn:
+        return [dict(row) for row in conn.execute(
+            select(db.donors).order_by(db.donors.c.updated_at.desc())).mappings()]
+
+@router.post("/donors", dependencies=[Depends(authorized)])
+def register_donor(body: DonorInput, actor=Depends(authorized)):
+    if not body.consent_to_contact:
+        raise HTTPException(400, "The donor must explicitly consent to coordinator contact.")
+    if not wf.phone_ok(body.phone):
+        raise HTTPException(400, "Enter the donor number with country code.")
+    if not 12.6 <= body.lat <= 13.4 or not 77.2 <= body.lng <= 77.9:
+        raise HTTPException(400, "Donor must be within the Bengaluru service area.")
+    donor_id = db.uid()
+    try:
+        with db.engine.begin() as conn:
+            conn.execute(insert(db.donors).values(
+                id=donor_id, name=body.name.strip(), phone=body.phone.strip(),
+                blood_group=body.blood_group, lat=body.lat, lng=body.lng,
+                opt_in=True, updated_at=time.time()))
+            db.log(conn, "donor_registered", operator=actor["email"], donor_id=donor_id,
+                   consent_to_contact=True)
+    except IntegrityError:
+        raise HTTPException(409, "This donor number is already registered.")
+    return {"id": donor_id}
+
+@router.post("/donors/{donor_id}/withdraw", dependencies=[Depends(authorized)])
+def withdraw_donor(donor_id: str, actor=Depends(authorized)):
+    with db.engine.begin() as conn:
+        donor = db.row(conn, db.donors, "id", donor_id, lock=True)
+        if not donor:
+            raise HTTPException(404, "Donor not found")
+        conn.execute(update(db.donors).where(db.donors.c.id == donor_id)
+                     .values(opt_in=False, updated_at=time.time()))
+        db.log(conn, "donor_contact_withdrawn", operator=actor["email"], donor_id=donor_id)
+    return {"ok": True}
+
+@router.get("/matches/{match_id}", dependencies=[Depends(authorized)])
+def match_for_coordinator(match_id: str):
+    from . import matching
+    result = matching.coordinator_match(match_id)
+    if not result:
+        raise HTTPException(404, "Search expired or is unavailable. Run the match again.")
+    return result
+
+@router.post("/matches/{match_id}/donors/{donor_id}/call", dependencies=[Depends(authorized)])
+async def call_matched_donor(match_id: str, donor_id: str, actor=Depends(authorized)):
+    from . import matching
+    result = matching.coordinator_match(match_id)
+    if not result:
+        raise HTTPException(404, "Search expired or is unavailable. Run the match again.")
+    if not any(candidate["id"] == donor_id for candidate in result["donors"]):
+        raise HTTPException(403, "This donor is not a matched lead for the current search.")
+    with db.engine.begin() as conn:
+        donor = db.row(conn, db.donors, "id", donor_id)
+    if not donor or not donor["opt_in"]:
+        raise HTTPException(409, "The donor withdrew contact consent or is no longer available.")
+    request = result["parsed"]
+    context = "A coordinator is contacting you about a possible {} {} blood donation request near {}."
+    context = context.format(request["quantity"], request["blood_group"], result["location"].get("locality") or "Bengaluru")
+    from ..channels.voice_demo import start_registered_donor_call
+    try:
+        session = await start_registered_donor_call(donor["phone"], donor["blood_group"], context)
+    except HTTPException as exc:
+        with db.engine.begin() as conn:
+            db.log(conn, "donor_call_not_started", match_id=match_id, operator=actor["email"],
+                   donor_id=donor_id, reason=exc.detail)
+        raise
+    with db.engine.begin() as conn:
+        db.log(conn, "donor_call_started", match_id=match_id, operator=actor["email"],
+               donor_id=donor_id, voice_session_id=session["id"])
+    return {"status": session["status"], "voice_session_id": session["id"]}
+
+@router.get("/voice-sessions/{session_id}", dependencies=[Depends(authorized)])
+def voice_session_status(session_id: str):
+    from ..channels import voice_demo
+    session = voice_demo.SESSIONS.get(session_id)
+    if not session:
+        raise HTTPException(404, "Voice session expired or unavailable")
+    return voice_demo.public_session(session)
 
 @router.get("/cases", dependencies=[Depends(authorized)])
 def list_cases():
