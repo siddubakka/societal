@@ -1,1 +1,10 @@
 node_modules/ 
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+frontend/dist/

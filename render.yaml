@@ -1,0 +1,54 @@
+services:
+  - type: web
+    name: lifeline-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/ready
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      - key: APP_ENV
+        value: production
+      - key: ENABLE_PUBLIC_DEMO
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: OPS_BOOTSTRAP_EMAIL
+        sync: false
+      - key: OPS_BOOTSTRAP_PASSWORD
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_GRAPH_VERSION
+        value: "v24.0"
+      - key: WHATSAPP_ACCOUNT_TIMEZONE
+        value: "Asia/Kolkata"
+      - key: WHATSAPP_FREE_TIER_CONFIRMED
+        value: "false"
+      - key: DEMO_CALL_ENABLED
+        value: "false"
+      - key: DEMO_PHONE_NUMBER
+        sync: false
+      - key: DEMO_ACCESS_KEY
+        generateValue: true
+      - key: PUBLIC_HTTPS_BASE
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false

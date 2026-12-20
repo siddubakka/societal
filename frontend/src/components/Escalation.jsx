@@ -7,32 +7,32 @@ const STEPS = [
     cls: 'c1',
     tier: 'Tier 1 · 0–60s',
     title: 'Inventory sweep',
-    body: 'Hospitals, blood banks and O₂ suppliers inside the first radius — scored live on stock, freshness and compatibility.',
-    stat: 'Radius 25 km · median 4.1s',
+    body: 'The demo searches seeded hospitals, blood banks and oxygen suppliers within the first radius.',
+    stat: 'Demo radius 25 km',
   },
   {
     n: '02',
     cls: 'c2',
     tier: 'Tier 2 · 60–180s',
     title: 'Donor network',
-    body: 'Nothing on the shelf? Registered voluntary donors get paged — eligibility checked, ranked by response history, routed to the nearest centre.',
-    stat: 'Radius 75 km · 14 nodes paged',
+    body: 'The demo can include fictional donor records for blood requests. Real donor eligibility requires clinical assessment.',
+    stat: 'Demo escalation',
   },
   {
     n: '03',
     cls: 'c3',
     tier: 'Tier 3 · 3–6 min',
     title: 'Widen + NGOs',
-    body: 'District stock, rare-group registries and NGO chains across the state. Inter-facility transfer quoted with courier ETA.',
-    stat: 'Radius 250 km · 6 registries',
+    body: 'The demo expands its search radius and repeats the matching process.',
+    stat: 'Expanded demo search',
   },
   {
     n: '04',
     cls: 'c4',
     tier: 'Tier 4 · human handoff',
     title: 'A person on the line',
-    body: 'Still nothing? A human coordinator takes the case with the full transcript, the ranked list and every number already on screen.',
-    stat: 'Medic on call · 24×7',
+    body: 'The demo records a handoff. The coordinator workspace supports a documented human decision.',
+    stat: 'Manual review',
   },
 ]
 
@@ -82,7 +82,7 @@ export default function Escalation() {
         <div className="sec-head center">
           <span className="eyebrow">The ladder · four tiers</span>
           <h2 className="sec-title">
-            No case is ever <span className="red">dropped.</span>
+            The demo escalation <span className="red">ladder.</span>
           </h2>
           <p className="sec-sub">
             When the shelf is empty, the swarm climbs — inventory, donors, registries, and finally a

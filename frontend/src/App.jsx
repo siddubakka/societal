@@ -5,6 +5,8 @@ import Console from './components/Console.jsx'
 import Escalation from './components/Escalation.jsx'
 import Ranking from './components/Ranking.jsx'
 import Channels from './components/Channels.jsx'
+import VoiceDemo from './components/VoiceDemo.jsx'
+import Coordinator from './components/Coordinator.jsx'
 import Footer from './components/Footer.jsx'
 
 const LINKS = [
@@ -12,6 +14,8 @@ const LINKS = [
   ['Escalation', '#escalation'],
   ['Ranking', '#engine'],
   ['Channels', '#channels'],
+  ['Phone demo', '#phone-demo'],
+  ['Coordinator', '#coordinator'],
 ]
 
 export default function App() {
@@ -61,9 +65,11 @@ export default function App() {
       <main>
         <Hero />
         <Console />
+        <VoiceDemo />
         <Escalation />
         <Ranking />
         <Channels />
+        <Coordinator />
         <Footer />
       </main>
     </>

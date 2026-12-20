@@ -7,15 +7,9 @@ Two modes:
 from __future__ import annotations
 
 import asyncio
-import os
-import time
 from typing import Any, AsyncIterator
 
 from ..models import Case, Resource
-
-
-def _twilio_ready() -> bool:
-    return bool(os.environ.get("TWILIO_ACCOUNT_SID") and os.environ.get("TWILIO_AUTH_TOKEN"))
 
 
 # ---------- scripted confirmations (used in simulated mode) ----------

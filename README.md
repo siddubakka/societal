@@ -1,76 +1,53 @@
-# 🩸 LIFELINE — Emergency Blood · ICU · Oxygen Finder
-### A multi-agent system: you speak once — agents match, rank, CALL, and confirm.
+# LIFELINE
 
----
+A Bengaluru resource-coordination prototype with a public agent simulation, a protected coordinator workspace, a WhatsApp Cloud API adapter and an optional real Twilio trial call to one configured test number.
 
-## The Flow
-```
-text/voice input
-   → INTAKE (parse: resource, blood group, units, locality, language)
-   → TRIAGE (RED/ORANGE/GREEN + SLA)
-   → GEO (locality → lat/lng, radius ladder 25→50→100 km)
-   → MATCH (inventory pool: exact / compatible / capacity)
-   → RANK (7-factor weighted score with full decomposition)   ⭐ differentiator
-   → OUTREACH (call #1, WhatsApp #2… sequential in rank order)
-   → VERIFY (parse the reply, confirm stock)
-   → NOTIFY (ranked confirmation card)
-   ↘ ESCALATE: Tier 1 inventory → Tier 2 registered donors →
-     Tier 3 widen + NGOs → Tier 4 human coordinator handoff
-```
+## What works
 
-## Run it
+- The public console runs intake, rule-based triage, geolocation, matching, weighted ranking, scripted outreach, verification, notification and escalation using fictional data. The browser can also run a scripted fallback.
+- The coordinator workspace persists requests and opted-in facilities in SQL. It ranks exact resource and blood-group matches by reported freshness, quantity and distance. A coordinator chooses outreach and records a final decision after checking the facility response.
+- WhatsApp accepts signed inbound messages, deduplicates them, handles structured requests and status queries, and records replies from the specific registered facility contacted. A durable outbox tracks provider acceptance and delivery updates.
+- The phone demo can place a real call to the configured number when an eligible Twilio trial is available. OpenRouter generates replies from the caller's speech. No real call is made by the simulated pipeline.
 
-### Backend (port 8000)
+## Run locally
+
+From the repository root in PowerShell
+
 ```powershell
-cd lifeline/backend
+if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
+Set-Location backend
+python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --port 8000
 ```
 
-### Frontend (port 5173)
+In another terminal
+
 ```powershell
-cd lifeline/frontend
-npm.cmd install
+Set-Location frontend
+npm.cmd ci
 npm.cmd run dev
 ```
-Open http://localhost:5173 — the page works **even without the backend** (simulated feed badge).
 
-## Judge scenarios
-| Button | What it shows |
-|---|---|
-| `accident` | Happy path: RED case → rank → call → confirmed in ~7 s |
-| `neonatal` | Infant escalation (auto-RED), O− compatibility |
-| `oxygen` | LPM/cylinder capacity ranking |
-| `icu` | Bed + ventilator capacity matching |
-| `impossible` | **Tier 1 fails → donor network activates → sequential calls → donor confirms** (the money shot) |
+Open http://localhost:5173. Local storage defaults to an ignored SQLite database. Set `OPS_BOOTSTRAP_EMAIL` and `OPS_BOOTSTRAP_PASSWORD` (12 or more characters) before the first start. Sign in with that administrator account. An existing local `backend/.env` should be kept rather than overwritten.
 
-`POST /api/scenarios/{key}` or the on-page buttons.
+## Deployment and channels
 
-## API
-See [`docs/CONTRACT.md`](docs/CONTRACT.md).
+- [Free demo deployment](docs/DEPLOYMENT.md)
+- [WhatsApp setup and commands](docs/WHATSAPP.md)
+- [Real phone demo setup](docs/PHONE_DEMO.md)
+- [Agent workflow and limitations](docs/WORKFLOW.md)
 
-## Calling / WhatsApp — $0 demo strategy
-- **Twilio free trial** (no credit card): 75 voice minutes + 100 WhatsApp messages + TTS/STT included.
-  Calls ring **your verified phone**. Trial plays a short announcement first.
-- Without Twilio creds the system runs in **simulated mode** and emits a `tel:` link —
-  one tap opens the real dialer. The stage demo never breaks.
-- Set env vars to go live:
+## Verification
+
 ```powershell
-$env:TWILIO_ACCOUNT_SID = "AC..."
-$env:TWILIO_AUTH_TOKEN  = "..."
-$env:TWILIO_FROM        = "+1..."
-$env:TWILIO_WHATSAPP_FROM = "+1415..."
+Set-Location backend
+python -m unittest discover -s tests -v
+Set-Location ../frontend
+npm.cmd run build
 ```
 
-## Layout
-```
-lifeline/
-  docs/CONTRACT.md        API + SSE contract
-  backend/app/
-    main.py               FastAPI + SSE
-    orchestrator.py       agent supervisor + scenario presets
-    models.py             Case / events
-    agents/               intake · triage · geo · matcher · ranker · outreach · escalate
-    channels/telephony.py Twilio live vs simulated + tel: fallback
-    data/seed.py          Bengaluru hospitals, blood banks, O₂ suppliers, donors
-  frontend/               React + Vite + GSAP + Lenis + Framer Motion
-```
+## Scope
+
+This is a supervised hackathon pilot. It has no clinical validation, hospital inventory feed, emergency dispatch integration or production identity provider. Use fictional data for demonstrations. Real patient care requires institutional approval, independent clinical verification, privacy and security review, reliable hosting, monitored operations and an incident plan. The service does not replace local emergency services.
+
+Never commit environment files or paste credentials into chat. Rotate any keys previously shared or captured in screenshots.
