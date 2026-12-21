@@ -24,21 +24,20 @@ const ITEMS = [
   {
     cls: 'web',
     h: 'Web console',
-    p: 'The full instrument panel: voice in, agent pipeline on the left, ranked candidates and live call transcripts on the right. Built for the duty desk that already has nine tabs open.',
-    meta: ['SSE stream', 'Voice + text', 'No login'],
+    p: 'The public console streams the simulated agent pipeline. The protected coordinator workspace manages actual requests and facility responses.',
+    meta: ['SSE demo', 'Coordinator access'],
   },
   {
     cls: 'wa',
     h: 'WhatsApp',
-    p: 'One message to the LIFELINE number. Back comes a ranked card, a distance and a confirm button — because at 3am nobody opens a laptop.',
-    meta: ['1.2s median reply', 'Ranked card', 'Tap to confirm'],
+    p: 'Send a structured request to the configured WhatsApp business number. Coordinators review requests and can ask opted-in facilities for availability.',
+    meta: ['Cloud API', 'Human review'],
   },
   {
     cls: 'phone',
     h: 'Phone call',
-    p: 'Outbound. The agent dials the facility, speaks the requirement, reads back the quote and hangs up with the stock confirmed. If nobody answers, the ladder climbs on its own.',
-    meta: ['Agent-placed', 'Live transcript', 'Human handoff'],
-    tel: '+91 80 4000 1100',
+    p: 'The opt-in phone demo calls the configured test number through Twilio when an eligible trial is available. OpenRouter generates replies during the conversation.',
+    meta: ['Trial required', 'AI dialogue'],
   },
 ]
 
@@ -70,13 +69,12 @@ export default function Channels() {
 
       <div className="container">
         <div className="sec-head center">
-          <span className="eyebrow">Three ways in</span>
+          <span className="eyebrow">Communication channels</span>
           <h2 className="sec-title">
             Same swarm. <span className="red">Different door.</span>
           </h2>
           <p className="sec-sub">
-            Whether you are at a desk, in an ambulance or on a ward phone — the ranking and the
-            escalation ladder are identical.
+            The demo, coordinator workspace and optional phone call have separate safeguards.
           </p>
         </div>
 

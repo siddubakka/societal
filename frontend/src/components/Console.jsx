@@ -213,7 +213,7 @@ function CallCard({ payload }) {
         <span className="call-who">
           <span className="call-name">{payload.candidate_name}</span>
           <span className="call-number">
-            {payload.phone} · seq {payload.sequence || 1} · tier {payload.tier || 1}
+            Simulated · seq {payload.sequence || 1} · tier {payload.tier || 1}
           </span>
         </span>
         <span className="call-state">
@@ -240,13 +240,6 @@ function CallCard({ payload }) {
         })}
       </div>
 
-      {payload.tel_link && (
-        <div className="call-actions">
-          <a className="btn-call" href={payload.tel_link}>
-            ↻ Dial directly
-          </a>
-        </div>
-      )}
     </div>
   )
 }
@@ -623,14 +616,13 @@ export default function Console() {
         <div className="sec-head">
           <span className="eyebrow">
             <span className={`dot ${feed === 'live' ? '' : 'blue'}`} />
-            {feed === 'live' ? 'Live feed' : feed === 'sim' ? 'Simulated feed' : 'Probing backend…'}
+            {feed === 'live' ? 'Backend simulation' : feed === 'sim' ? 'Browser simulation' : 'Probing backend…'}
           </span>
           <h2 className="sec-title">
             Run it <span className="red">yourself.</span>
           </h2>
           <p className="sec-sub">
-            Type a request in plain language — or hit the mic and speak. The same nine agents run
-            exactly as they would at 3am on a real case.
+            Type a fictional request or use the microphone to explore the simulated agent pipeline.
           </p>
         </div>
 

@@ -13,9 +13,18 @@ from .models import Case, Resource, event
 from .agents import intake, triage, geo, matcher, ranker, outreach as outreach_mod, escalate as escalate_mod
 from .data.seed import DB
 
+def public_demo_data(value):
+    if isinstance(value, dict):
+        return {k: public_demo_data(v) for k, v in value.items() if k not in {"phone", "tel_link"}}
+    if isinstance(value, list):
+        return [public_demo_data(v) for v in value]
+    return value
+
 
 async def run_case(case: Case) -> AsyncIterator[dict[str, Any]]:
     """Async generator of SSE events for one case."""
+    if case.mode != "simulated":
+        raise ValueError("The demonstration pipeline only supports simulated cases")
     t0 = time.time()
 
     # 1. INTAKE
@@ -65,7 +74,7 @@ async def run_case(case: Case) -> AsyncIterator[dict[str, Any]]:
                 for i, c in enumerate(ranked, 1):
                     c["rank"] = i
             ev = event("rank", "RANKER", f"Ranked {len(ranked)} candidates",
-                       {"candidates": ranked[:6]})
+                       {"candidates": public_demo_data(ranked[:6])})
             case.events.append(ev); yield ev
             await asyncio.sleep(0.8)
 
@@ -73,10 +82,10 @@ async def run_case(case: Case) -> AsyncIterator[dict[str, Any]]:
             async for out_ev in outreach_mod.outreach(case, ranked):
                 if out_ev.get("confirmed") is not None:
                     ev = event("verify", "VERIFY",
-                               "✅ Confirmed: " + out_ev["quote"][:50], out_ev)
+                               "✅ Confirmed: " + out_ev["quote"][:50], public_demo_data(out_ev))
                 else:
                     ev = event("outreach", "OUTREACH",
-                               f"{out_ev['status'].upper()} · {out_ev['candidate_name']}", out_ev)
+                               f"{out_ev['status'].upper()} · {out_ev['candidate_name']}", public_demo_data(out_ev))
                 case.events.append(ev); yield ev
 
                 if out_ev.get("confirmed"):
@@ -87,7 +96,7 @@ async def run_case(case: Case) -> AsyncIterator[dict[str, Any]]:
                     # 8. NOTIFY
                     await asyncio.sleep(0.4)
                     n = await outreach_mod.notify(case, winner)
-                    ev = event("notify", "NOTIFY", n["message"], n)
+                    ev = event("notify", "NOTIFY", n["message"], public_demo_data(n))
                     case.events.append(ev); yield ev
 
                     case.resolved_at = time.time()

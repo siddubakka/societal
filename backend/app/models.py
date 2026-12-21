@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 import uuid
 from enum import Enum
-from typing import Any, Optional
+from typing import Any, Optional, Literal
 
 from pydantic import BaseModel, Field
 
@@ -28,9 +28,9 @@ class Channel(str, Enum):
 
 
 class CaseInput(BaseModel):
-    input: str
-    channel: Channel = Channel.WEB
-    mode: str = "simulated"  # "live" | "simulated"
+    input: str = Field(min_length=1, max_length=500)
+    channel: Literal[Channel.WEB] = Channel.WEB
+    mode: Literal["simulated"] = "simulated"
 
 
 class Case(BaseModel):
@@ -69,7 +69,7 @@ class Case(BaseModel):
 
     @staticmethod
     def new_id() -> str:
-        return f"CASE-{uuid.uuid4().hex[:4].upper()}"
+        return f"CASE-{uuid.uuid4().hex.upper()}"
 
 
 def now() -> float:

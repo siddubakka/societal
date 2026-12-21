@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef } from 'react'
-import { gsap, scrollToTarget } from '../lib/lenis'
+import { gsap, ScrollTrigger, scrollToTarget } from '../lib/lenis'
 import EcgLine from './EcgLine.jsx'
 import HeartPlate from './HeartPlate.jsx'
 
 const MATCH_ROWS = [
-  { a: 'a1', i: 'RB', name: 'Rotaract Blood Bank', meta: 'O+ · 3.2 km · 4 min fresh', s: '95.5' },
-  { a: 'a2', i: 'NH', name: 'NIMHANS Blood Centre', meta: 'O+ · 6.8 km · 6 min fresh', s: '92.9' },
-  { a: 'a3', i: 'RC', name: 'Indian Red Cross', meta: 'O+ · 5.4 km · 11 min fresh', s: '91.9' },
+  { a: 'a1', i: 'A', name: 'Demo facility A', meta: 'O+ · 3.2 km · 4 min fresh', s: '95.5' },
+  { a: 'a2', i: 'B', name: 'Demo facility B', meta: 'O+ · 6.8 km · 6 min fresh', s: '92.9' },
+  { a: 'a3', i: 'C', name: 'Demo facility C', meta: 'O+ · 5.4 km · 11 min fresh', s: '91.9' },
 ]
 
 export default function Hero() {
@@ -69,7 +69,7 @@ export default function Hero() {
         .to('.hero-copy', { y: -36, opacity: 0.5, ease: 'none' }, 0)
         .to('.hero-stats', { opacity: 0.25, ease: 'none' }, 0)
 
-      gsap.refresh()
+      ScrollTrigger.refresh()
     }, rootRef)
 
     return () => ctx.revert()
@@ -100,9 +100,8 @@ export default function Hero() {
             </h1>
 
             <p className="hero-sub">
-              One sentence in — text or voice. Nine agents triage it, fence the city, score every
-              candidate on seven factors, pick up the phone, and come back with a confirmed quote
-              and an ETA.
+              Explore the simulated agent pipeline or open the protected coordinator workspace
+              to review resource requests and facility responses.
             </p>
 
             <div className="hero-cta">
@@ -117,22 +116,21 @@ export default function Hero() {
             <div className="hero-stats">
               <div>
                 <div className="stat-num">
-                  <span data-count="14">0</span>
+                  <span data-count="3">0</span>
                 </div>
-                <div className="stat-label">Facilities ranked live</div>
+                <div className="stat-label">Resource types</div>
               </div>
               <div>
                 <div className="stat-num">
-                  <span data-count="7.4" data-dec="1">0</span>
-                  <span className="unit">s</span>
+                  <span data-count="7">0</span>
                 </div>
-                <div className="stat-label">Median to confirmation</div>
+                <div className="stat-label">Demo ranking factors</div>
               </div>
               <div>
                 <div className="stat-num">
                   <span data-count="4">0</span>
                 </div>
-                <div className="stat-label">Escalation tiers</div>
+                <div className="stat-label">Demo escalation tiers</div>
               </div>
             </div>
           </div>
@@ -149,9 +147,9 @@ export default function Hero() {
               <div className="mc-head">
                 <span className="mc-title">
                   <span className="dot pulse" />
-                  Live match · case 2471
+                  Example match
                 </span>
-                <span className="mc-timer">00:07.4</span>
+                <span className="mc-timer">Demo</span>
               </div>
 
               {MATCH_ROWS.map((r, i) => (
@@ -166,7 +164,7 @@ export default function Hero() {
               ))}
 
               <div className="mc-foot">
-                <span className="mc-foot-note">Rank 01 · confirmed by phone</span>
+                <span className="mc-foot-note">Illustrative ranking</span>
                 <button className="mc-cta" onClick={() => scrollToTarget('#console')}>
                   Open console →
                 </button>

@@ -2,13 +2,13 @@ import { useLayoutEffect, useRef } from 'react'
 import { gsap } from '../lib/lenis'
 
 const FACTORS = [
-  { k: 'stockFit', w: 0.22, d: 'How much of the requested quantity is actually on the shelf, right now.' },
-  { k: 'proximity', w: 0.18, d: 'Distance converted into a real courier or ambulance ETA, not a straight line.' },
-  { k: 'compatibility', w: 0.16, d: 'Blood group, phenotype, age band and device match against this patient.' },
+  { k: 'stockFit', w: 0.22, d: 'The demo compares requested quantity with seeded stock or capacity.' },
+  { k: 'proximity', w: 0.18, d: 'The demo uses straight-line distance from the locality.' },
+  { k: 'compatibility', w: 0.16, d: 'The demo uses resource and blood-group matching rules.' },
   { k: 'freshness', w: 0.12, d: 'Age of the last inventory sync. Stale stock is not stock.' },
   { k: 'trust', w: 0.12, d: 'Licence, registry verification and how long they have been reliable.' },
-  { k: 'responseHistory', w: 0.1, d: 'How often this node has answered, confirmed and actually delivered.' },
-  { k: 'capacityFit', w: 0.1, d: 'Whether taking this case quietly drops another one they already owe.' },
+  { k: 'responseHistory', w: 0.1, d: 'A seeded estimate of how often a facility answers.' },
+  { k: 'capacityFit', w: 0.1, d: 'A demo score based on the available resource capacity.' },
 ]
 
 const TINTS = [
@@ -74,11 +74,11 @@ export default function Ranking() {
         <div className="sec-head center">
           <span className="eyebrow">The ranking engine</span>
           <h2 className="sec-title">
-            One number. <span className="red">Seven</span> honest reasons.
+            Seven factors in the <span className="red">demo.</span>
           </h2>
           <p className="sec-sub">
-            Anyone can list blood banks. LIFELINE ranks them — and shows its work line by line, so a
-            3am duty doctor can argue with the machine instead of trusting it.
+            The simulated pipeline displays its weighted factors. The coordinator workspace
+            ranks registered facilities using reported quantity, freshness and distance.
           </p>
         </div>
 
@@ -128,10 +128,10 @@ export default function Ranking() {
             Score = <b>Σ (value × weight) × 100</b>
           </span>
           <span>
-            Values are <b>0–1</b> normalised against the live pool
+            Factor values range from <b>0–1</b>
           </span>
           <span>
-            Ties broken by <b>response history</b>, then distance
+            Demo candidates are sorted by <b>score</b>
           </span>
         </div>
       </div>

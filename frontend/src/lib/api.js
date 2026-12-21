@@ -1,10 +1,12 @@
 /* Thin API layer. Everything degrades gracefully when the backend is absent. */
 
+export const apiUrl = (path) => (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '') + path
+
 export async function checkHealth(timeout = 1600) {
   try {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), timeout)
-    const res = await fetch('/api/health', { signal: ctrl.signal, headers: { Accept: 'application/json' } })
+    const res = await fetch(apiUrl('/api/health'), { signal: ctrl.signal, headers: { Accept: 'application/json' } })
     clearTimeout(t)
     if (!res.ok) throw new Error('health ' + res.status)
     return await res.json()
@@ -14,7 +16,7 @@ export async function checkHealth(timeout = 1600) {
 }
 
 export async function createCase(input, channel = 'web', mode = 'simulated') {
-  const res = await fetch('/api/cases', {
+  const res = await fetch(apiUrl('/api/cases'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ input, channel, mode }),
@@ -24,7 +26,7 @@ export async function createCase(input, channel = 'web', mode = 'simulated') {
 }
 
 export async function startScenario(key) {
-  const res = await fetch(`/api/scenarios/${key}`, {
+  const res = await fetch(apiUrl(`/api/scenarios/${key}`), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
   })
@@ -38,7 +40,7 @@ export async function startScenario(key) {
  * onFatal() fires if the stream is unusable (caller may fall back to demo mode).
  */
 export function openEventStream(caseId, { onEvent, onFatal }) {
-  const url = `/api/cases/${caseId}/events`
+  const url = apiUrl(`/api/cases/${caseId}/events`)
   let es
   try {
     es = new EventSource(url)
