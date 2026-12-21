@@ -10,3 +10,7 @@
 The browser voice page is a separate request-specific OpenRouter conversation. It uses the browser microphone and speakers when supported. It does not place a phone call. Real phone conversations use the optional signed Twilio callback route and are available only if the account passes its trial and caller-ID checks.
 
 The mapped places are sourced from OpenStreetMap. Inventory is sourced only from staff-entered partner reports. The system has no connected hospital stock API or live donor availability feed. A matching score orders reported signals and is not a clinical decision.
+
+## Local judges sample data
+
+Set `ENABLE_MATCH_DEMO_DATA=true` in the local backend `.env` to show simulated blood, ICU, oxygen and donor matches. Every sample is labelled `DEMO ONLY`; simulated matches do not change the verified status and simulated donors cannot be called. The Render Blueprint sets this option to `false`.

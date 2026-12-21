@@ -131,8 +131,11 @@ async def call_matched_donor(match_id: str, donor_id: str, actor=Depends(authori
     result = matching.coordinator_match(match_id)
     if not result:
         raise HTTPException(404, "Search expired or is unavailable. Run the match again.")
-    if not any(candidate["id"] == donor_id for candidate in result["donors"]):
+    candidate = next((candidate for candidate in result["donors"] if candidate["id"] == donor_id), None)
+    if not candidate:
         raise HTTPException(403, "This donor is not a matched lead for the current search.")
+    if candidate.get("simulated"):
+        raise HTTPException(409, "Simulated demo donors are display-only and cannot be called.")
     with db.engine.begin() as conn:
         donor = db.row(conn, db.donors, "id", donor_id)
     if not donor or not donor["opt_in"]:
@@ -151,6 +154,40 @@ async def call_matched_donor(match_id: str, donor_id: str, actor=Depends(authori
     with db.engine.begin() as conn:
         db.log(conn, "donor_call_started", match_id=match_id, operator=actor["email"],
                donor_id=donor_id, voice_session_id=session["id"])
+    return {"status": session["status"], "voice_session_id": session["id"]}
+
+@router.post("/matches/{match_id}/demo-call", dependencies=[Depends(authorized)])
+async def call_whitefield_demo_recipient(match_id: str, actor=Depends(authorized)):
+    """Staff-triggered fallback call to the one recipient configured for the demo."""
+    from . import matching
+    from ..channels import voice_demo
+    result = matching.coordinator_match(match_id)
+    if not result:
+        raise HTTPException(404, "Search expired or is unavailable. Run the match again.")
+    if result["parsed"]["resource"] != "blood" or (
+            result["location"].get("locality") or "").strip().lower() != "whitefield":
+        raise HTTPException(400, "The demo call is only available for a Whitefield blood search.")
+    if result.get("verified_partner_match"):
+        raise HTTPException(409, "A fresh, adequate partner report exists. The demo fallback call is disabled.")
+    phone = voice_demo.env("DEMO_PHONE_NUMBER")
+    if not phone:
+        raise HTTPException(503, "The demo recipient is not configured on the server.")
+    request = result["parsed"]
+    context = ("No fresh, adequate real partner inventory report was found for a demo request near Whitefield. "
+               "A coordinator is asking whether the configured demo volunteer is willing and available to help. "
+               "The volunteer's blood group and eligibility are not known; do not assume either. "
+               "Request: {} units of {} blood.".format(request["quantity"], request["blood_group"]))
+    try:
+        session = await voice_demo.start_registered_donor_call(
+            phone, request["blood_group"], context)
+    except HTTPException as exc:
+        with db.engine.begin() as conn:
+            db.log(conn, "whitefield_demo_call_not_started", match_id=match_id,
+                   operator=actor["email"], reason=exc.detail)
+        raise
+    with db.engine.begin() as conn:
+        db.log(conn, "whitefield_demo_call_started", match_id=match_id,
+               operator=actor["email"], voice_session_id=session["id"])
     return {"status": session["status"], "voice_session_id": session["id"]}
 
 @router.get("/voice-sessions/{session_id}", dependencies=[Depends(authorized)])

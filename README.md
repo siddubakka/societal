@@ -38,6 +38,8 @@ $env:LIFELINE_API_TARGET = 'http://127.0.0.1:8001'
 npm.cmd run dev
 ```
 
+For a local judges walkthrough, set `ENABLE_MATCH_DEMO_DATA=true` in `backend/.env`. This adds visibly labelled sample facility and donor records to matching results. They are not live inventory or real people, cannot be called, and the Render Blueprint keeps this switch off.
+
 Open `http://localhost:5173`. Configure `OPS_BOOTSTRAP_EMAIL` and a 12-character-or-longer `OPS_BOOTSTRAP_PASSWORD` before the first backend start to create the initial staff administrator. Keep the local `.env` file private.
 
 ## Deployment

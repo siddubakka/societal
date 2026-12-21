@@ -91,6 +91,7 @@
 .result-chips span,.review-pill,.unknown-tag{padding:6px 9px;border-radius:30px;background:#f3f5f6;color:#636e77;font-size:10px}
 .result-chips .chip-good{background:#e8f5ee;color:#24764e}
 .result-chips .chip-muted{background:#f4f0e4;color:#88703a}
+.simulation-badge{display:inline-flex;align-items:center;justify-content:center;border:1px solid #e8ad70;border-radius:999px;background:#fff3e5;color:#8b4812;padding:6px 10px;font-size:10px;font-weight:800;letter-spacing:.06em}
 .result-main ul{display:flex;flex-wrap:wrap;gap:16px;margin:12px 0 0;padding-left:15px;color:#7e8890;font-size:10px}
 .result-score{display:grid;justify-items:end;gap:3px}
 .result-score strong{font-size:24px;letter-spacing:-.05em}

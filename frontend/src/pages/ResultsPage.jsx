@@ -23,7 +23,10 @@ export default function ResultsPage({ id }) {
 
   const parsed = result.parsed
   const partners = result.partner_matches || []
-  const confirmed = partners.filter((place) => place.fresh && place.adequate)
+  const confirmed = partners.filter((place) => place.fresh && place.adequate && !place.simulated)
+  const simulatedMatch = partners.some((place) => place.simulated && place.fresh && place.adequate)
+  const whitefieldBloodFallback = parsed.resource === 'blood' &&
+    (result.location.locality || '').toLowerCase() === 'whitefield' && confirmed.length === 0
   const donors = result.donor_leads || []
   const places = result.nearby_places || []
   const dataAge = result.created_at ? new Date(result.created_at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
@@ -42,7 +45,7 @@ export default function ResultsPage({ id }) {
       <a className="back-link" href="/request">← New search</a>
       <div className="results-heading">
         <span className="site-eyebrow"><i /> MATCH REPORT · {result.id.slice(-8)}</span>
-        <h1>{confirmed.length ? 'A partner has reported a match.' : 'Nearby locations found. Availability is unconfirmed.'}</h1>
+        <h1>{confirmed.length ? 'A partner has reported a match.' : whitefieldBloodFallback ? 'No live blood inventory report matched near Whitefield.' : simulatedMatch ? 'Demo records match this request. No real inventory is confirmed.' : 'Nearby locations found. Availability is unconfirmed.'}</h1>
         <p>{result.request}</p>
       </div>
       <div className="summary-strip">
@@ -52,13 +55,19 @@ export default function ResultsPage({ id }) {
         <div><span>LOCATION SOURCE</span><strong>{result.location.source}</strong></div>
       </div>
 
+      {whitefieldBloodFallback && <aside className="result-disclaimer whitefield-fallback">
+        <strong>Whitefield donor fallback</strong>
+        <p>No fresh, adequate real partner report matched this request. For the judge demo, a signed-in coordinator can trigger a call to the server-configured demo recipient. The call asks about willingness and availability; it does not confirm blood group, eligibility or stock.</p>
+        <button className="button-secondary" type="button" onClick={sendToCoordinator}>Open staff review for demo call <span>↗</span></button>
+      </aside>}
+
       <section className="result-section">
-        <div className="result-section-head"><div><span className="section-kicker">01 / REPORTED INVENTORY</span><h2>Opted-in partners</h2></div><span className="section-count">{partners.length} records</span></div>
+        <div className="result-section-head"><div><span className="section-kicker">01 / PARTNER REPORTS AND DEMO SAMPLES</span><h2>Inventory match ranking</h2></div><span className="section-count">{partners.length} records</span></div>
         {partners.length ? <div className="result-list">{partners.map((place, index) => (
           <article className="result-card" key={place.id}>
             <div className="result-rank">{String(index + 1).padStart(2, '0')}</div>
-            <div className="result-main"><h3>{place.name}</h3><p>{place.availability} · updated {place.age_minutes < 1 ? 'less than a minute' : `${Math.round(place.age_minutes)} min`} ago</p>
-              <div className="result-chips"><span>{Distance({ value: place.distance_km })}</span><span>{place.reported_quantity} reported</span><span className={place.fresh && place.adequate ? 'chip-good' : 'chip-muted'}>{place.fresh && place.adequate ? 'Fresh report, enough quantity' : place.fresh ? 'Quantity is short' : 'Report is stale'}</span></div>
+            <div className="result-main"><h3>{place.name}</h3><p>{place.simulated ? 'SIMULATED ONLY · not a real facility report or stock' : `${place.availability} · updated ${place.age_minutes < 1 ? 'less than a minute' : `${Math.round(place.age_minutes)} min`} ago`}</p>
+              <div className="result-chips"><span>{Distance({ value: place.distance_km })}</span><span>{place.reported_quantity} {place.simulated ? 'sample units' : 'reported'}</span><span className={place.simulated ? 'simulation-badge' : place.fresh && place.adequate ? 'chip-good' : 'chip-muted'}>{place.simulated ? 'DEMO DATA' : place.fresh && place.adequate ? 'Fresh report, enough quantity' : place.fresh ? 'Quantity is short' : 'Report is stale'}</span></div>
               <ul>{place.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
             </div>
             <div className="result-score"><strong>{place.score.toFixed(1)}</strong><span>match score</span><a href={place.map_url} target="_blank" rel="noreferrer">Map ↗</a></div>
@@ -68,8 +77,8 @@ export default function ResultsPage({ id }) {
 
       {donors.length > 0 && <section className="result-section donor-section">
         <div className="result-section-head"><div><span className="section-kicker">02 / CONSENTED DONOR NETWORK</span><h2>Coordinator follow-up needed</h2></div><span className="section-count">{donors.length} opted-in leads</span></div>
-        <p className="section-intro">These donors opted in to coordinator contact and have a recorded compatible blood group. Availability and donor eligibility have not been checked.</p>
-        <div className="donor-list">{donors.map((donor, index) => <article className="donor-card" key={`${donor.blood_group}-${index}`}><span className="donor-number">{String(index + 1).padStart(2, '0')}</span><div><h3>{donor.name} · {donor.blood_group}</h3><p>{Distance({ value: donor.distance_km })} away · updated {Math.round(donor.updated_minutes_ago)} min ago</p></div><span className="review-pill">Needs coordinator call</span></article>)}</div>
+        <p className="section-intro">{donors.some((donor) => donor.simulated) ? 'Demo donor examples are labelled and cannot be called. Real donor availability and eligibility still require coordinator follow-up.' : 'These donors opted in to coordinator contact and have a recorded compatible blood group. Availability and donor eligibility have not been checked.'}</p>
+        <div className="donor-list">{donors.map((donor, index) => <article className="donor-card" key={`${donor.blood_group}-${index}`}><span className="donor-number">{String(index + 1).padStart(2, '0')}</span><div><h3>{donor.name} · {donor.blood_group}</h3><p>{Distance({ value: donor.distance_km })} away · updated {Math.round(donor.updated_minutes_ago)} min ago</p></div><span className={donor.simulated ? 'simulation-badge' : 'review-pill'}>{donor.simulated ? 'DEMO ONLY · CANNOT CALL' : 'Needs coordinator call'}</span></article>)}</div>
         <div className="donor-next-actions"><button className="button-secondary" type="button" onClick={sendToCoordinator}>Review matched donors <span>↗</span></button><button className="button-secondary" type="button" onClick={startVoice}>Open browser AI voice <span>↗</span></button></div>
       </section>}
 

@@ -16,6 +16,7 @@ export default function Coordinator() {
   const [outbox, setOutbox] = useState([])
   const [donors, setDonors] = useState([])
   const [voiceSession, setVoiceSession] = useState(null)
+  const [demoCallReady, setDemoCallReady] = useState(false)
   const [callNotice, setCallNotice] = useState('')
   const [matchId, setMatchId] = useState(() => window.sessionStorage.getItem('lifeline-pending-match-id') || '')
   const [matchReview, setMatchReview] = useState(null)
@@ -26,6 +27,15 @@ export default function Coordinator() {
   const [facility, setFacility] = useState({ name: '', phone: '', resource: 'blood', blood_group: 'O+', quantity: 0, lat: '', lng: '', opt_in: false })
   const [donor, setDonor] = useState({ name: '', phone: '', blood_group: 'O+', lat: '', lng: '', consent_to_contact: false })
   const selectedId = detail?.case?.id
+
+  useEffect(() => {
+    let active = true
+    fetch(apiUrl('/api/voice-demo/health'))
+      .then((response) => response.ok ? response.json() : null)
+      .then((health) => { if (active) setDemoCallReady(Boolean(health?.demo_call_ready)) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
 
   async function call(path, body, access = key) {
     const r = await fetch(apiUrl('/api/ops' + path), {
@@ -217,6 +227,19 @@ export default function Coordinator() {
       setCallNotice('Call requested. The transcript and provider status will update here.')
     })
   }
+  async function startWhitefieldDemoCall() {
+    if (!window.confirm('Place one real Twilio trial call to the configured demo recipient about this Whitefield request?')) return
+    setCallNotice('')
+    await run(async () => {
+      const r = await fetch(apiUrl('/api/ops/matches/' + encodeURIComponent(matchReview.id) + '/demo-call'), {
+        method: 'POST', headers: { Authorization: 'Bearer ' + key },
+      })
+      const data = await r.json()
+      if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'The demo call could not be started.')
+      setVoiceSession({ id: data.voice_session_id, status: data.status, transcript: [] })
+      setCallNotice('Call requested to the configured demo recipient. Provider status and transcript will update here.')
+    })
+  }
   const c = detail?.case
   const callActive = voiceSession && !['completed', 'ended', 'failed', 'busy', 'no-answer', 'canceled', 'ai_error'].includes(voiceSession.status)
   return <section id="coordinator" className="section light">
@@ -310,9 +333,15 @@ export default function Coordinator() {
           <p>These donors opted in to contact and have a compatible registered blood group. Current availability, donation eligibility and response still need to be checked.</p>
           {matchReview.donors.length === 0 && <p>No current opted-in donor lead for this request.</p>}
           {matchReview.donors.map(d => <div className="registered-donor" key={d.id}>
-            <div><strong>{d.name} · {d.blood_group}</strong><span>{d.phone} · {d.distance_km} km away · availability not confirmed</span></div>
-            <button disabled={busy || callActive} onClick={() => startMatchedDonorCall(d)}>Ask AI to call</button>
+            <div><strong>{d.name} · {d.blood_group}</strong><span>{d.simulated ? 'SIMULATED DEMO RECORD · no real donor or phone number' : `${d.phone} · ${d.distance_km} km away · availability not confirmed`}</span></div>
+            {d.simulated ? <span className="simulation-badge">CALL DISABLED</span> : <button disabled={busy || callActive} onClick={() => startMatchedDonorCall(d)}>Ask AI to call</button>}
           </div>)}
+          {matchReview.parsed.resource === 'blood' && (matchReview.location.locality || '').toLowerCase() === 'whitefield' && !matchReview.verified_partner_match && <div className="whitefield-call-panel">
+            <strong>No live blood inventory report matched near Whitefield.</strong>
+            <p>This separate demo action calls only the server-configured recipient after staff confirmation. Simulated donor records above cannot be called.</p>
+            <button disabled={busy || callActive || !demoCallReady} onClick={startWhitefieldDemoCall}>Call the configured demo recipient</button>
+            {!demoCallReady && <small>Phone route is not ready. It needs a public HTTPS callback, an active trial with verified recipient, and a supported caller ID.</small>}
+          </div>}
         </div>}
         {callNotice && <p className="call-notice" role="status">{callNotice}</p>}
         {voiceSession && <div className="ops-card voice-session-card" aria-live="polite">

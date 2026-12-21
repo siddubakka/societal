@@ -67,7 +67,9 @@ class StartRequest(BaseModel):
 
 @router.get("/health")
 async def health():
+    demo_phone = env("DEMO_PHONE_NUMBER")
     return {"configured": configured(), "phone_enabled": phone_ready(),
+        "demo_call_ready": phone_ready() and bool(re.fullmatch(r"\+[1-9]\d{7,14}", demo_phone)),
         "browser_configured": bool(env("OPENROUTER_API_KEY")),
         "provider": "twilio-trial", "ai_provider": "openrouter-free", "mode": "phone-demo"}
 

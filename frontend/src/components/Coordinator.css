@@ -25,3 +25,6 @@
 .ops .voice-session-card{max-width:820px}.ops .voice-session-card p{padding:8px 0;border-top:1px solid #eceff0}
 .ops .ops-card>p{margin-top:8px}
 @media(max-width:600px){.ops .donor-coordinates{grid-template-columns:1fr}.ops>.ops-form{padding:20px}}
+.whitefield-call-panel{display:grid;gap:10px;margin-top:16px;padding:16px;border:1px solid #e4b079;border-radius:14px;background:#fff8ef}
+.whitefield-call-panel p,.whitefield-call-panel small{margin:0;color:#65594c}
+.whitefield-call-panel button{justify-self:start}

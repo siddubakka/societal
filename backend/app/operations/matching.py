@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import os
 import time
 import uuid
 from typing import Literal
@@ -25,6 +26,41 @@ _cache: dict[tuple[float, float, str], tuple[float, list[dict]]] = {}
 _osm_lock = asyncio.Lock()
 _last_osm_request = 0.0
 _starts: list[float] = []
+
+_DEMO_PARTNERS = (
+    {"id": "demo-partner-blood-jayanagar", "name": "DEMO ONLY — Jayanagar Sample Blood Centre",
+     "resource": "blood", "blood_group": "O+", "quantity": 3,
+     "lat": 12.925, "lng": 77.584, "age_minutes": 4},
+    {"id": "demo-partner-blood-basavanagudi", "name": "DEMO ONLY — Basavanagudi Sample Blood Desk",
+     "resource": "blood", "blood_group": "O+", "quantity": 1,
+     "lat": 12.942, "lng": 77.568, "age_minutes": 8},
+    {"id": "demo-partner-blood-jp-nagar", "name": "DEMO ONLY — JP Nagar Sample Blood Desk",
+     "resource": "blood", "blood_group": "O+", "quantity": 4,
+     "lat": 12.911, "lng": 77.586, "age_minutes": 125},
+    {"id": "demo-partner-blood-whitefield", "name": "DEMO ONLY — Whitefield Sample Blood Desk",
+     "resource": "blood", "blood_group": "O+", "quantity": 0,
+     "lat": 12.9698, "lng": 77.75, "age_minutes": 5},
+    {"id": "demo-partner-icu-koramangala", "name": "DEMO ONLY — Koramangala Sample ICU Desk",
+     "resource": "icu", "blood_group": None, "quantity": 2,
+     "lat": 12.935, "lng": 77.616, "age_minutes": 5},
+    {"id": "demo-partner-oxygen-hsr", "name": "DEMO ONLY — HSR Sample Oxygen Desk",
+     "resource": "oxygen", "blood_group": None, "quantity": 5,
+     "lat": 12.912, "lng": 77.638, "age_minutes": 6},
+)
+_DEMO_DONORS = (
+    {"id": "demo-donor-o-positive", "name": "DEMO ONLY — Sample O+ volunteer",
+     "blood_group": "O+", "lat": 12.931, "lng": 77.589, "age_minutes": 6},
+    {"id": "demo-donor-o-negative", "name": "DEMO ONLY — Sample O− volunteer",
+     "blood_group": "O-", "lat": 12.919, "lng": 77.598, "age_minutes": 18},
+    {"id": "demo-donor-whitefield-o-positive", "name": "DEMO ONLY — Whitefield sample O+ volunteer",
+     "blood_group": "O+", "lat": 12.981, "lng": 77.746, "age_minutes": 7},
+    {"id": "demo-donor-whitefield-o-negative", "name": "DEMO ONLY — Whitefield sample O− volunteer",
+     "blood_group": "O-", "lat": 12.958, "lng": 77.759, "age_minutes": 14},
+)
+
+
+def _demo_data_enabled() -> bool:
+    return os.getenv("ENABLE_MATCH_DEMO_DATA", "false").strip().lower() == "true"
 
 
 class MatchRequest(BaseModel):
@@ -199,6 +235,8 @@ def _partner_candidates(conn, resource: str, group: str | None, quantity: int,
         if resource != "blood" and row["blood_group"]:
             continue
         distance = haversine(lat, lng, row["lat"], row["lng"])
+        if distance > 15:
+            continue
         age = max(0, (now - row["updated_at"]) / 60)
         have = int(row["quantity"])
         freshness = max(0, 1 - age / 360)
@@ -215,8 +253,35 @@ def _partner_candidates(conn, resource: str, group: str | None, quantity: int,
                 row["lat"], row["lng"], row["lat"], row["lng"]),
             "reasons": ["{} reported, {} requested".format(have, quantity),
                         "{:.2f} km away".format(distance), "updated {:.0f} minutes ago".format(age)],
+            "simulated": False,
         })
-    found.sort(key=lambda value: (not (value["fresh"] and value["adequate"]), -value["score"]))
+    if _demo_data_enabled():
+        for sample in _DEMO_PARTNERS:
+            if sample["resource"] != resource or (resource == "blood" and sample["blood_group"] != group):
+                continue
+            distance = haversine(lat, lng, sample["lat"], sample["lng"])
+            if distance > 15:
+                continue
+            age = sample["age_minutes"]
+            have = sample["quantity"]
+            freshness = max(0, 1 - age / 360)
+            fit = min(1, have / max(quantity, 1))
+            proximity = math.exp(-distance / 15)
+            found.append({
+                "id": sample["id"], "name": sample["name"], "kind": "simulated sample",
+                "distance_km": round(distance, 2), "reported_quantity": have,
+                "age_minutes": age, "availability": "SIMULATED ONLY — not live inventory",
+                "fresh": age <= 60, "adequate": have >= quantity,
+                "score": round(100 * (0.55 * fit + 0.30 * proximity + 0.15 * freshness), 1),
+                "source": "local demo fixture", "simulated": True,
+                "map_url": "https://www.openstreetmap.org/?mlat={}&mlon={}#map=16/{}/{}".format(
+                    sample["lat"], sample["lng"], sample["lat"], sample["lng"]),
+                "reasons": ["simulated quantity: {} (not a real report)".format(have),
+                            "{:.2f} km from search point".format(distance),
+                            "sample record age: {} minutes".format(age)],
+            })
+    found.sort(key=lambda value: (value["simulated"],
+                                  not (value["fresh"] and value["adequate"]), -value["score"]))
     return found
 
 
@@ -229,6 +294,8 @@ def _donor_leads(conn, group: str, lat: float, lng: float) -> list[dict]:
         if donor["blood_group"] not in compatible_donors:
             continue
         distance = haversine(lat, lng, donor["lat"], donor["lng"])
+        if distance > 15:
+            continue
         age = max(0, (now - donor["updated_at"]) / 60)
         found.append({
             "id": donor["id"], "name": donor["name"], "phone": donor["phone"],
@@ -236,7 +303,23 @@ def _donor_leads(conn, group: str, lat: float, lng: float) -> list[dict]:
             "distance_km": round(distance, 1), "updated_minutes_ago": round(age, 0),
             "availability": "availability not yet confirmed",
             "contact_status": "requires coordinator outreach",
+            "simulated": False,
         })
+    if _demo_data_enabled():
+        compatible_samples = {donor_group for donor_group, recipients in COMPAT.items() if group in recipients}
+        for sample in _DEMO_DONORS:
+            if sample["blood_group"] not in compatible_samples:
+                continue
+            distance = haversine(lat, lng, sample["lat"], sample["lng"])
+            if distance > 15:
+                continue
+            found.append({
+                "id": sample["id"], "name": sample["name"], "phone": None,
+                "blood_group": sample["blood_group"], "distance_km": round(distance, 1),
+                "updated_minutes_ago": sample["age_minutes"],
+                "availability": "simulated sample only — no real donor",
+                "contact_status": "display only; calling disabled", "simulated": True,
+            })
     found.sort(key=lambda value: (value["distance_km"], value["updated_minutes_ago"]))
     return found
 
@@ -277,7 +360,8 @@ async def create_match(body: MatchRequest):
         partners = _partner_candidates(conn, resource, case.blood_group, quantity, lat, lng)
         donors = _donor_leads(conn, case.blood_group, lat, lng) if resource == "blood" else []
 
-    verified = [item for item in partners if item["fresh"] and item["adequate"]]
+    verified = [item for item in partners if item["fresh"] and item["adequate"] and not item["simulated"]]
+    simulated_match = any(item["fresh"] and item["adequate"] and item["simulated"] for item in partners)
     result_id = case.case_id
     result = {
         "id": result_id,
@@ -290,16 +374,18 @@ async def create_match(body: MatchRequest):
         "map_embed_url": "https://www.openstreetmap.org/export/embed.html?bbox={},{},{},{}&layer=mapnik&marker={},{}".format(
             lng - 0.14 / max(math.cos(math.radians(lat)), 0.2), lat - 0.14,
             lng + 0.14 / max(math.cos(math.radians(lat)), 0.2), lat + 0.14, lat, lng),
-        "status": "partner_reported_match" if verified else "availability_unconfirmed",
+        "status": "partner_reported_match" if verified else (
+            "simulated_match" if simulated_match else "availability_unconfirmed"),
         "partner_matches": partners,
-        "donor_leads": [{"name": "Opted-in donor", "blood_group": donor["blood_group"],
+        "donor_leads": [{"name": donor["name"] if donor["simulated"] else "Opted-in donor",
+                         "blood_group": donor["blood_group"], "simulated": donor["simulated"],
                          "distance_km": donor["distance_km"],
                          "updated_minutes_ago": donor["updated_minutes_ago"],
                          "availability": donor["availability"],
                          "contact_status": donor["contact_status"]} for donor in donors] if not verified else [],
         "nearby_places": places,
         "data_sources": {"places": place_source,
-                         "availability": "opted-in records maintained by coordinators"},
+                         "availability": "coordinator reports; demo fixtures are explicitly flagged"},
         "notice": "Nearby place data identifies map locations only. It does not confirm inventory, treatment, donor eligibility or acceptance. A coordinator must verify every response.",
     }
     now = time.time()
@@ -310,6 +396,7 @@ async def create_match(body: MatchRequest):
     _private_results[result_id] = {
         "id": result_id, "request": body.request.strip(), "parsed": result["parsed"],
         "location": result["location"], "donors": donors if not verified else [],
+        "verified_partner_match": bool(verified),
     }
     return result
 
