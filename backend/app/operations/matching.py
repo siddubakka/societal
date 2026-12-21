@@ -362,6 +362,22 @@ async def create_match(body: MatchRequest):
 
     verified = [item for item in partners if item["fresh"] and item["adequate"] and not item["simulated"]]
     simulated_match = any(item["fresh"] and item["adequate"] and item["simulated"] for item in partners)
+    demo_call = None
+    if resource == "blood" and (locality or "").strip().lower() == "whitefield" and not verified:
+        from ..channels.voice_demo import env, start_registered_donor_call
+        if env("ENABLE_WHITEFIELD_AUTO_CALL").lower() == "true":
+            call_context = ("No fresh, adequate real partner inventory report was found for this Whitefield request. "
+                            "Ask the configured demo volunteer if they are willing and available to help with "
+                            "{} units of {} blood. Their blood group and eligibility are unknown; do not assume either."
+                            .format(quantity, case.blood_group))
+            try:
+                session = await start_registered_donor_call(
+                    env("DEMO_PHONE_NUMBER"), case.blood_group, call_context)
+                demo_call = {"status": "started", "message": "Twilio accepted the call request."}
+            except HTTPException as exc:
+                demo_call = {"status": "not_started", "message": str(exc.detail)}
+        else:
+            demo_call = {"status": "disabled", "message": "Automatic demo calls are disabled on this server."}
     result_id = case.case_id
     result = {
         "id": result_id,
@@ -376,6 +392,7 @@ async def create_match(body: MatchRequest):
             lng + 0.14 / max(math.cos(math.radians(lat)), 0.2), lat + 0.14, lat, lng),
         "status": "partner_reported_match" if verified else (
             "simulated_match" if simulated_match else "availability_unconfirmed"),
+        "demo_call": demo_call,
         "partner_matches": partners,
         "donor_leads": [{"name": donor["name"] if donor["simulated"] else "Opted-in donor",
                          "blood_group": donor["blood_group"], "simulated": donor["simulated"],
@@ -396,7 +413,7 @@ async def create_match(body: MatchRequest):
     _private_results[result_id] = {
         "id": result_id, "request": body.request.strip(), "parsed": result["parsed"],
         "location": result["location"], "donors": donors if not verified else [],
-        "verified_partner_match": bool(verified),
+        "verified_partner_match": bool(verified), "demo_call": demo_call,
     }
     return result
 

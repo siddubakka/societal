@@ -38,6 +38,8 @@ services:
         sync: false
       - key: DEMO_CALL_ENABLED
         value: "false"
+      - key: ENABLE_WHITEFIELD_AUTO_CALL
+        value: "true"
 
   - type: web
     runtime: static

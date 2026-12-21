@@ -169,6 +169,8 @@ async def call_whitefield_demo_recipient(match_id: str, actor=Depends(authorized
         raise HTTPException(400, "The demo call is only available for a Whitefield blood search.")
     if result.get("verified_partner_match"):
         raise HTTPException(409, "A fresh, adequate partner report exists. The demo fallback call is disabled.")
+    if (result.get("demo_call") or {}).get("status") == "started":
+        raise HTTPException(409, "The automatic Whitefield demo call was already requested for this search.")
     phone = voice_demo.env("DEMO_PHONE_NUMBER")
     if not phone:
         raise HTTPException(503, "The demo recipient is not configured on the server.")

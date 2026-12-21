@@ -338,8 +338,8 @@ export default function Coordinator() {
           </div>)}
           {matchReview.parsed.resource === 'blood' && (matchReview.location.locality || '').toLowerCase() === 'whitefield' && !matchReview.verified_partner_match && <div className="whitefield-call-panel">
             <strong>No live blood inventory report matched near Whitefield.</strong>
-            <p>This separate demo action calls only the server-configured recipient after staff confirmation. Simulated donor records above cannot be called.</p>
-            <button disabled={busy || callActive || !demoCallReady} onClick={startWhitefieldDemoCall}>Call the configured demo recipient</button>
+            <p>{matchReview.demo_call?.status === 'started' ? 'An automatic call request was already sent to the configured demo recipient for this search.' : 'Simulated donor records cannot be called. Staff can use the separate configured demo recipient only if automatic calling did not start.'}</p>
+            {matchReview.demo_call?.status !== 'started' && <button disabled={busy || callActive || !demoCallReady} onClick={startWhitefieldDemoCall}>Call the configured demo recipient</button>}
             {!demoCallReady && <small>Phone route is not ready. It needs a public HTTPS callback, an active trial with verified recipient, and a supported caller ID.</small>}
           </div>}
         </div>}

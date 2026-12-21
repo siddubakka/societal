@@ -57,8 +57,8 @@ export default function ResultsPage({ id }) {
 
       {whitefieldBloodFallback && <aside className="result-disclaimer whitefield-fallback">
         <strong>Whitefield donor fallback</strong>
-        <p>No fresh, adequate real partner report matched this request. For the judge demo, a signed-in coordinator can trigger a call to the server-configured demo recipient. The call asks about willingness and availability; it does not confirm blood group, eligibility or stock.</p>
-        <button className="button-secondary" type="button" onClick={sendToCoordinator}>Open staff review for demo call <span>↗</span></button>
+        <p>{result.demo_call?.status === 'started' ? 'The server accepted an automatic call request to the configured demo recipient.' : result.demo_call?.status === 'not_started' ? `No call was placed: ${result.demo_call.message}` : 'Automatic demo calling is disabled on this server.'} The call asks about willingness and availability; it does not confirm blood group, eligibility or stock.</p>
+        {result.demo_call?.status !== 'started' && <button className="button-secondary" type="button" onClick={sendToCoordinator}>Open staff review <span>↗</span></button>}
       </aside>}
 
       <section className="result-section">

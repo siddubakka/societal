@@ -10,7 +10,7 @@ Conversation context is request-specific. The agent can ask whether a volunteer 
 
 The staff workspace has a call action on an opted-in donor shown for a recent blood request. A coordinator must press the call action and confirm. Donor consent is checked again on the server. The call transcript and status are returned only to signed-in staff.
 
-For the Whitefield judges scenario, a blood search with no fresh, adequate real report shows a staff-review fallback. A signed-in coordinator can press **Call the configured demo recipient** once the phone route is ready. This calls only `DEMO_PHONE_NUMBER`; simulated donors are never callable. The AI asks whether the recipient is willing and available and does not infer their blood group or eligibility.
+For the Whitefield judges scenario, a blood search with no fresh, adequate real report starts one automatic call to `DEMO_PHONE_NUMBER` when `ENABLE_WHITEFIELD_AUTO_CALL=true` and the phone route is ready. Calls share the three-minute server rate limit. Simulated donors are never callable. The AI asks whether the recipient is willing and available and does not infer their blood group or eligibility. A signed-in coordinator can manually retry only if the automatic call did not start.
 
 The route is available only when the backend has all of the following:
 
@@ -18,6 +18,8 @@ The route is available only when the backend has all of the following:
 - `PUBLIC_HTTPS_BASE` set to the deployed HTTPS API origin so Twilio can reach signed callbacks
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and a voice-capable `TWILIO_FROM`
 - `DEMO_PHONE_NUMBER` set to the verified demo recipient
+- `ENABLE_WHITEFIELD_AUTO_CALL=true` for the Whitefield fallback workflow
+- `DEMO_CALL_ENABLED=true` to enable Twilio calls after the remaining settings are verified
 - `OPENROUTER_API_KEY`
 - A Twilio Trial account with balance and verified destination phone numbers
 
